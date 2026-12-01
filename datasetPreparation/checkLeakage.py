@@ -105,6 +105,12 @@ def report(sessions, r, out_csv="speaker_split_leakage.csv"):
               f"rows {sum(len(s['row_sets']) for s in ss)}")
     sizes = Counter(len(s["speakers"]) for s in sessions.values())
     print(f"\nSpeakers per session: {dict(sorted(sizes.items()))}  (3 expected; others may be ID typos)")
+    odd = {n: s for n, s in sessions.items() if len(s["speakers"]) != 3}
+    if odd:
+        print("\nSessions without exactly 3 speakers (rows crediting each speaker):")
+        for n, s in sorted(odd.items()):
+            c = Counter(sp for rs in s["row_sets"] for sp in rs)
+            print(f"  {n.split('_')[1]} [{s['split']}]: " + ", ".join(f"{sp}={k}" for sp, k in c.most_common()))
 
     n_spk = len(r["spk_sessions"])
     print(f"\nSpeakers in more than one split: {len(r['shared'])} of {n_spk} ({len(r['shared']) / n_spk:.0%})")
@@ -123,6 +129,19 @@ def report(sessions, r, out_csv="speaker_split_leakage.csv"):
     print(f"  groups spanning 2+ splits:    {len(spanning)} ({sum(len(c[0]) for c in spanning)} sessions)")
     print(f"  largest group: {len(comps[0][0])} sessions, splits {sorted(comps[0][1])}")
     print(f"  group sizes (top 8): {[len(c[0]) for c in comps[:8]]}")
+    
+    print("\nGroups spanning 2+ splits:")
+    for names, splits in spanning:
+        n_by = Counter(sessions[n]["split"] for n in names)
+        rows_by = Counter()
+        for n in names:
+            rows_by[sessions[n]["split"]] += len(sessions[n]["row_sets"])
+        bridge = sorted(sp for sp in r["shared"]
+                        if any(n in names for sps in r["spk_sessions"][sp].values() for n in sps))
+        tags = ", ".join(f"{n.split('_')[1]}[{sessions[n]['split'][:2]}]" for n in names)
+        print(f"  {len(names)} sessions; per split {dict(n_by)}; rows per split {dict(rows_by)}")
+        print(f"    shared speakers: {', '.join(bridge)}")
+        print(f"    sessions: {tags}")
 
     rows = []
     for sp, by in sorted(r["spk_sessions"].items()):
