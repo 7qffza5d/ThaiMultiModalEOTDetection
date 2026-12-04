@@ -84,8 +84,9 @@ def analyze(sessions):
 def load(labeled_dir):
     sessions = {}
     for p in sorted(glob.glob(os.path.join(labeled_dir, "*.csv"))):
-        df = pd.read_csv(p, usecols=["session", "speaker_id", "_split"])
-        splits = df["_split"].unique()
+        df = pd.read_csv(p, usecols=lambda c: c in ("session", "speaker_id", "split", "_split"))
+        split_col = "split" if "split" in df.columns else "_split"  # 'split' = assigned, '_split' = as published
+        splits = df[split_col].unique()
         name = os.path.basename(p).removesuffix(".csv")
         if len(splits) != 1:
             print(f"WARNING: {name} spans splits {list(splits)}; using the first")

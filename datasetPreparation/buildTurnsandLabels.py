@@ -176,12 +176,12 @@ def summarize(rows):
     print(f"\nTurns: {len(turns)}   rows per turn: median {turns.median():.0f}, "
           f"mean {turns.mean():.2f}, p90 {turns.quantile(.9):.0f}, max {turns.max()}")
 
-    if "_split" in rows.columns:
-        print("\nBy split (labeled rows, EOT rate):")
-        print(lab.groupby("_split")["y"].agg(["count", "mean"]).rename(
+    sc = "split" if "split" in rows.columns else "_split"
+    if sc in rows.columns:
+        print(f"\nBy split (labeled rows, EOT rate; using '{sc}'):")
+        print(lab.groupby(sc)["y"].agg(["count", "mean"]).rename(
             columns={"count": "rows", "mean": "y=1 rate"}).to_string(float_format=lambda v: f"{v:.3f}"))
-        straddle = (rows.groupby("session")["_split"].nunique() > 1).sum()
-        print(f"Sessions whose rows span more than one split (should be 0): {straddle}")
+        straddle = (rows.groupby("session")[sc].nunique() > 1).sum()
 
 
 def run(timestamped_dir, out_dir):
