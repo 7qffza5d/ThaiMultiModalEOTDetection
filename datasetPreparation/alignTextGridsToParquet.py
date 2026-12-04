@@ -695,6 +695,38 @@ def write_no_speaker_attribution_log(no_speaker_log, path="no_speaker_attributio
 
 # ---------- Step 5: Attach real timestamps once alignment is confirmed ----------
 
+# Single-row speaker-ID typos found via findSpeakerTypos.py, checked against
+# neighbouring rows (and audio for S023). Keys are (session id, raw token).
+SPEAKER_ID_FIXES = {
+    ("S012", "M4"): "M04",
+    ("S023", "F10"): "F13",          # woman's voice, audio-checked; F13 vs F14 unverified, label-neutral
+    ("S030", "M13"): "M12",
+    ("S042", "F2"): "F25",           # F25 vs F27 unverified, label-neutral
+    ("S054", "23"): "M23",
+    ("S058", "M32"): "F32",
+    ("S060", "F327F33"): "F32&F33",  # '7' typed for '&'
+    ("S067", "M23"): "M32",
+    ("S075", "MM36"): "M36",
+    ("S079", "M42"): "F42",
+    ("S080", "MM39"): "M39",
+}
+
+# Sessions moved so no speaker or speaker trio spans splits. '_split' keeps the
+# published split (needed for the audio join); 'split' is the assigned one.
+SPLIT_OVERRIDES = {"S021": "test", "S079": "validation", "S080": "validation"}
+
+
+def fix_speaker_id(session_id, raw):
+    """Apply SPEAKER_ID_FIXES token by token; rows with no fix come back unchanged."""
+    raw = str(raw)
+    toks = [t for t in re.split(r"[&฿%]", raw) if t]
+    if not any((session_id, t) in SPEAKER_ID_FIXES for t in toks):
+        return raw
+    out = []
+    for t in toks:
+        out.extend(x for x in SPEAKER_ID_FIXES.get((session_id, t), t).split("&") if x)
+    return "&".join(dict.fromkeys(out))
+
 def attach_timestamps_from_alignment(alignment, tg_intervals, pq_rows):
     """Attach start_time/end_time using the (tg_i, pq_j) alignment pairs
     directly, rather than assuming positional 1:1 correspondence -- the
@@ -750,6 +782,12 @@ def write_timestamped_session(session_name, rows, output_dir="timestamped"):
         return
     os.makedirs(output_dir, exist_ok=True)
     df = pd.DataFrame(rows)
+    m = re.search(r"_(S\d+)_", session_name)
+    sid = m.group(1) if m else session_name
+    original = df["speaker_id"].astype(str)
+    df["speaker_id"] = [fix_speaker_id(sid, s) for s in original]
+    df["speaker_id_fixed"] = df["speaker_id"] != original
+    df["split"] = SPLIT_OVERRIDES.get(sid, df["_split"].iloc[0])
     parquet_path = os.path.join(output_dir, f"{session_name}.parquet")
     csv_path = os.path.join(output_dir, f"{session_name}.csv")
     df.to_parquet(parquet_path, index=False)
