@@ -711,6 +711,20 @@ SPEAKER_ID_FIXES = {
     ("S080", "MM39"): "M39",
 }
 
+# Rows whose parquet text is cut off at a bracketed brand name containing an
+# apostrophe ([LAY'S], [LOTUS'S]). The ending is recovered from the TextGrid,
+# converted to the parquet convention (no spaces between Thai words, '#'/'%'
+# markers dropped, brand names as title-case words). Keys are (session id, the
+# exact truncated parquet text), so a fix only applies to its own row.
+SENTENCE_FIXES = {
+    ("S075", "มันมีแบบปรุงแต่งผง Paprika ผงนั่นผงนี่อย่างนี้อย่างอย่าง"):
+        "มันมีแบบปรุงแต่งผง Paprika ผงนั่นผงนี่อย่างนี้อย่างอย่าง Lay's หรือเปล่า",
+    ("S077", "มันเป็นป้ายเหลืองของ"):
+        "มันเป็นป้ายเหลืองของ Lotus's อะไรเออประมาณเนี้ยอ๋อเค้าลดราคาใช่มั้ยเออใช่",
+    ("S084", "สั่งใน Online ด้วยอ๋อซื้อตาม"):
+        "สั่งใน Online ด้วยอ๋อซื้อตาม Lotus's Seven อย่างนี้อ๋อแล้วก็ซื้อตามห้างเหมือนกันใช่ปกติชอบซื้อตามตามร้าน",
+}
+
 # Sessions moved so no speaker or speaker trio spans splits. '_split' keeps the
 # published split (needed for the audio join); 'split' is the assigned one.
 SPLIT_OVERRIDES = {"S021": "test", "S079": "validation", "S080": "validation"}
@@ -784,6 +798,16 @@ def write_timestamped_session(session_name, rows, output_dir="timestamped"):
     df = pd.DataFrame(rows)
     m = re.search(r"_(S\d+)_", session_name)
     sid = m.group(1) if m else session_name
+
+    # Fixes three rows in S075, S077, S084. See the sentence_fixes block above
+    orig_text = df["sentence"].astype(str).str.strip()
+    repl = [SENTENCE_FIXES.get((sid, s)) for s in orig_text]
+    unused = {k for k in SENTENCE_FIXES if k[0] == sid} - {(sid, s) for s in orig_text}
+    if unused:
+        print(f"WARNING {session_name}: SENTENCE_FIXES entries not found in this session: {unused}")
+    df["sentence_repaired"] = [r is not None for r in repl]
+    df["sentence"] = [r if r is not None else s for r, s in zip(repl, df["sentence"])]
+
     original = df["speaker_id"].astype(str)
     df["speaker_id"] = [fix_speaker_id(sid, s) for s in original]
     df["speaker_id_fixed"] = df["speaker_id"] != original
